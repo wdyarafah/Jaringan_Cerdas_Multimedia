@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Game Tebak Angka oleh AI</title>
+    <link rel="stylesheet" href="../style.css" />
+    <style>
+        /* Compact card layout without site header/footer */
+        body {
+            font-family: Poppins, Arial, sans-serif;
+            min-height:100vh;
+            background: linear-gradient(180deg, var(--bg) 0%, #FBFAFF 100%);
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            margin:0;
+            padding:24px;
+        }
+
+        .card {
+            width:420px;
+            max-width:calc(100% - 32px);
+            padding:22px;
+            border-radius:14px;
+            background: linear-gradient(180deg, rgba(255,255,255,0.95), rgba(250,250,252,0.95));
+            box-shadow: 0 12px 30px rgba(36,30,50,0.06);
+            border:1px solid rgba(147,129,196,0.06);
+            text-align:center;
+            position:relative;
+        }
+
+        .back-link{
+            position:absolute;
+            left:14px;
+            top:14px;
+            display:inline-flex;
+            align-items:center;
+            gap:8px;
+            text-decoration:none;
+            color:var(--muted);
+            font-weight:700;
+            padding:6px 10px;
+            border-radius:8px;
+            border:1px solid rgba(0,0,0,0.04);
+            background:transparent;
+        }
+        .back-link:hover{ background:rgba(0,0,0,0.03); transform:translateY(-2px); }
+
+        h1 { margin:8px 0 6px; color:#2a2540; font-size:1.25rem; }
+        p.lead { color: #4f4a5a; font-weight:600; margin:0 0 12px; }
+
+        .controls { display:flex; gap:10px; justify-content:center; margin-top:8px; flex-wrap:wrap; }
+        button { padding:10px 18px; border-radius:10px; border:none; cursor:pointer; font-weight:700; }
+        #startBtn, #themeBtn { background: linear-gradient(90deg, var(--soft-orange) 0%, var(--soft-purple-2) 100%); color:#fff; box-shadow:0 8px 18px rgba(140,110,200,0.08); }
+        #lowerBtn, #higherBtn, #correctBtn { background:#eee; color:#222; min-width:140px; }
+        #lowerBtn:hover, #higherBtn:hover, #correctBtn:hover { filter:brightness(0.98); }
+
+        #game { margin-top:12px; display:flex; flex-direction:column; gap:10px; align-items:center; }
+        #guessText { font-weight:700; color:#2a2540; }
+
+        #output { margin-top:12px; color:var(--muted); font-weight:600; }
+        .ai-celebrate .robot{ font-size:72px; }
+
+        /* Dark mode styles */
+body.light {
+    background: linear-gradient(180deg, var(--bg) 0%, #FBFAFF 100%);
+    color: #222;
+}
+
+body.dark {
+    background: linear-gradient(180deg, #1a1620 0%, #0f0d14 100%);
+    color: #eee;
+}
+
+body.dark .card {
+    background: linear-gradient(180deg, rgba(30,25,40,0.95), rgba(25,20,35,0.95));
+    box-shadow: 0 12px 30px rgba(0,0,0,0.3);
+    border-color: rgba(200,180,255,0.1);
+}
+
+body.dark h1 { color: #f0e6ff; }
+body.dark p.lead { color: #c0b5d8; }
+body.dark #guessText { color: #f0e6ff; }
+body.dark #output { color: #a896b8; }
+body.dark #lowerBtn, body.dark #higherBtn, body.dark #correctBtn { background: #333; color: #eee; }
+
+        @media (max-width:520px){
+            .card{ width:100%; padding:16px; }
+            #lowerBtn, #higherBtn, #correctBtn{ min-width:110px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="card" role="main">
+
+        <h1>AI Menebak Angka</h1>
+        <p class="lead">Pikirkan angka antara 1 - 100. AI akan mencoba menebak!</p>
+
+        <div style="margin-top:8px;">
+            <div class="controls">
+                <button id="themeBtn" type="button">Ganti Tema</button>
+                <button id="startBtn" type="button">Mulai AI Menebak</button>
+            </div>
+        </div>
+
+        <div id="game" style="display:none;">
+            <p id="guessText"></p>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:8px;">
+                <button id="lowerBtn" type="button">Terlalu besar</button>
+                <button id="higherBtn" type="button">Terlalu kecil</button>
+                <button id="correctBtn" type="button">Benar</button>
+            </div>
+        </div>
+
+        <div id="output"></div>
+        <div id="celebration" style="display:none;"></div>
+    </div>
+
+    <script>
+        // ====== Tema ===== //
+        const themeBtn = document.getElementById('themeBtn');
+        const body = document.body;
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        body.classList.add(savedTheme);
+
+        function toggleTheme() {
+            body.classList.toggle('dark');
+            body.classList.toggle('light');
+            const newTheme = body.classList.contains('dark') ? 'dark' : 'light';
+            localStorage.setItem('theme', newTheme);
+        }
+
+        themeBtn.addEventListener('click', toggleTheme);
+
+        // ====== Logika AI Tebak Angka ===== //
+        let min = 1;
+        let max = 100;
+        let guess = 0;
+        let steps = 0;
+
+        const startBtn = document.getElementById('startBtn');
+        const gameDiv = document.getElementById('game');
+        const guessText = document.getElementById('guessText');
+        const lowerBtn = document.getElementById('lowerBtn');
+        const higherBtn = document.getElementById('higherBtn');
+        const correctBtn = document.getElementById('correctBtn');
+        const output = document.getElementById('output');
+        const celebration = document.getElementById('celebration');
+
+        function makeGuess() {
+            guess = Math.floor((min + max) / 2);
+            steps++;
+            guessText.textContent = `Apakah angkamu ${guess}?`;
+        }
+
+        function resetCelebration() {
+            celebration.style.display = 'none';
+            celebration.innerHTML = '';
+        }
+
+        startBtn.addEventListener('click', () => {
+            min = 1;
+            max = 100;
+            steps = 0;
+            gameDiv.style.display = 'block';
+            output.textContent = '';
+            resetCelebration();
+            makeGuess();
+        });
+
+        lowerBtn.addEventListener('click', () => {
+            max = guess - 1;
+            if (min > max) {
+                guessText.textContent = 'Hmm... sepertinya ada kesalahan';
+                return;
+            }
+            makeGuess();
+        });
+
+        higherBtn.addEventListener('click', () => {
+            min = guess + 1;
+            if (min > max) {
+                guessText.textContent = 'Hmm... sepertinya ada kesalahan';
+                return;
+            }
+            makeGuess();
+        });
+
+        correctBtn.addEventListener('click', () => {
+            gameDiv.style.display = 'none';
+            guessText.textContent = `AI berhasil menebak angkamu ${guess} dalam ${steps} langkah!`;
+            output.textContent = 'Main lagi? Klik tombol Mulai AI Menebak.';
+            showCelebration();
+        });
+
+        function showCelebration() {
+            celebration.style.display = 'flex';
+            celebration.classList.add('ai-celebrate');
+            celebration.innerHTML = `
+                <div class="robot">🤖</div>
+                <div class="celebrate-text">AI HEBAT! AKU MENANG</div>
+            `;
+        }
+    </script>
+</body>
+</html>
